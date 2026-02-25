@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Royal Canin Jeopardy — Host Screen</title>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'DIN Pro','Arial','Helvetica Neue',sans-serif;background:#1a1a1a;color:#fff;min-height:100vh;overflow:hidden}
+.header{background:#EC0002;padding:28px 40px;text-align:center;position:relative}
+.header .sub{font-size:14px;letter-spacing:3px;text-transform:uppercase;opacity:.85;margin-bottom:4px}
+.header h1{font-size:38px;font-weight:700;letter-spacing:.5px}
+.header p{margin-top:6px;font-size:18px;opacity:.9}
+
+.main{display:flex;height:calc(100vh - 110px);padding:30px 40px;gap:40px}
+
+/* Left panel — QR + info */
+.left-panel{width:340px;flex-shrink:0;display:flex;flex-direction:column;align-items:center;gap:24px;padding-top:20px}
+.qr-box{background:#fff;border-radius:16px;padding:20px;box-shadow:0 8px 30px rgba(236,0,2,.3)}
+.qr-box img{display:block;width:250px;height:250px}
+.scan-text{font-size:20px;font-weight:600;text-align:center;color:#ccc}
+.scan-text span{color:#EC0002;font-weight:700}
+.player-url{font-size:13px;color:#888;text-align:center;word-break:break-all;max-width:300px;margin-top:-8px}
+.player-count{background:#333;border-radius:12px;padding:16px 28px;text-align:center;width:100%}
+.player-count .num{font-size:52px;font-weight:700;color:#EC0002}
+.player-count .label{font-size:14px;color:#999;text-transform:uppercase;letter-spacing:2px}
+.status-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;animation:blink 1.5s ease-in-out infinite}
+.status-dot.live{background:#4CAF50}
+.status-dot.waiting{background:#FF9800}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* Right panel — Leaderboard */
+.right-panel{flex:1;display:flex;flex-direction:column;min-width:0}
+.lb-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
+.lb-title{font-size:26px;font-weight:700}
+.lb-status{font-size:14px;color:#999}
+.lb-table{flex:1;overflow-y:auto}
+.lb-row{display:flex;align-items:center;gap:16px;padding:14px 20px;border-radius:12px;margin-bottom:8px;transition:all .4s ease;animation:slideIn .4s ease}
+.lb-row:nth-child(1){background:linear-gradient(135deg,#EC0002 0%,#b30002 100%);font-size:18px}
+.lb-row:nth-child(2){background:linear-gradient(135deg,#444 0%,#333 100%);font-size:17px}
+.lb-row:nth-child(3){background:linear-gradient(135deg,#3a3a3a 0%,#2a2a2a 100%);font-size:16px}
+.lb-row:nth-child(n+4){background:#2a2a2a;font-size:15px}
+@keyframes slideIn{from{opacity:0;transform:translateX(40px)}to{opacity:1;transform:translateX(0)}}
+.lb-rank{width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.15);display:flex;align-items:center;justify-content:center;font-weight:700;flex-shrink:0}
+.lb-row:nth-child(1) .lb-rank{background:rgba(255,255,255,.25);font-size:20px}
+.lb-name{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lb-score{font-weight:700;min-width:60px;text-align:right}
+.lb-score span{font-size:.75em;opacity:.7;font-weight:400}
+.lb-meta{font-size:.8em;opacity:.6;min-width:100px;text-align:right}
+.lb-perfect{color:#FFD700;margin-left:8px;font-size:18px}
+.empty-state{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;color:#666}
+.empty-state .icon{font-size:60px;opacity:.5}
+.empty-state .text{font-size:20px}
+
+.controls{position:absolute;top:20px;right:24px;display:flex;gap:10px}
+.ctrl-btn{background:rgba(255,255,255,.2);border:2px solid rgba(255,255,255,.5);color:#fff;border-radius:10px;padding:8px 16px;font-size:14px;cursor:pointer;font-family:inherit;font-weight:600;transition:all .2s}
+.ctrl-btn:hover{background:rgba(255,255,255,.35)}
+
+/* Config overlay */
+.config-overlay{position:fixed;inset:0;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;z-index:9999}
+.config-box{background:#2a2a2a;border-radius:16px;padding:40px;max-width:550px;width:90%}
+.config-box h2{color:#EC0002;margin-bottom:8px;font-size:24px}
+.config-box p{color:#999;margin-bottom:24px;font-size:14px;line-height:1.5}
+.config-box label{display:block;color:#ccc;font-size:13px;margin-bottom:6px;font-weight:600;letter-spacing:1px;text-transform:uppercase}
+.config-box input{width:100%;background:#1a1a1a;border:2px solid #444;border-radius:8px;padding:10px 14px;color:#fff;font-size:14px;font-family:monospace;margin-bottom:16px}
+.config-box input:focus{border-color:#EC0002;outline:none}
+.config-box button{background:#EC0002;color:#fff;border:none;border-radius:10px;padding:14px 36px;font-size:16px;font-weight:700;cursor:pointer;width:100%;font-family:inherit}
+.config-box .error{color:#FF6B6B;font-size:13px;margin-bottom:12px;display:none}
+.hidden{display:none}
+</style>
+</head>
+<body>
+
+<!-- Config overlay -->
+<div class="config-overlay" id="configOverlay">
+  <div class="config-box">
+    <h2>Firebase Setup</h2>
+    <p>Paste your Firebase config values below. You'll find these in your Firebase Console under Project Settings → General → Your apps → Config.</p>
+    <label>API Key</label>
+    <input type="text" id="cfgApiKey" placeholder="AIzaSy...">
+    <label>Auth Domain</label>
+    <input type="text" id="cfgAuthDomain" placeholder="your-project.firebaseapp.com">
+    <label>Database URL</label>
+    <input type="text" id="cfgDbUrl" placeholder="https://your-project-default-rtdb.firebaseio.com">
+    <label>Project ID</label>
+    <input type="text" id="cfgProjectId" placeholder="your-project-id">
+    <label>Player Page URL</label>
+    <input type="text" id="cfgPlayerUrl" placeholder="https://yourusername.github.io/player.html">
+    <div class="error" id="cfgError">Please fill in all fields.</div>
+    <button onclick="saveConfig()">Launch Host Screen</button>
+  </div>
+</div>
+
+<div id="app" class="hidden">
+  <div class="header">
+    <div class="sub">Royal Canin®</div>
+    <h1>Global Jeopardy Match-Up</h1>
+    <p>Scan the QR code to play on your phone!</p>
+    <div class="controls">
+      <button class="ctrl-btn" onclick="resetScores()">Reset All</button>
+      <button class="ctrl-btn" onclick="showConfig()">Settings</button>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="left-panel">
+      <div class="qr-box">
+        <img id="qrImage" src="" alt="QR Code">
+      </div>
+      <div class="scan-text">Scan to <span>play!</span></div>
+      <div class="player-url" id="playerUrlDisplay"></div>
+      <div class="player-count">
+        <div class="num" id="playerNum">0</div>
+        <div class="label"><span class="status-dot live" id="statusDot"></span>Players joined</div>
+      </div>
+    </div>
+
+    <div class="right-panel">
+      <div class="lb-header">
+        <div class="lb-title">Live Leaderboard</div>
+        <div class="lb-status" id="lbStatus">Waiting for players...</div>
+      </div>
+      <div class="lb-table" id="leaderboard">
+        <div class="empty-state" id="emptyState">
+          <div class="icon">📱</div>
+          <div class="text">Scores will appear here in real time</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+var db = null;
+var config = {};
+
+function saveConfig() {
+  var apiKey = document.getElementById("cfgApiKey").value.trim();
+  var authDomain = document.getElementById("cfgAuthDomain").value.trim();
+  var dbUrl = document.getElementById("cfgDbUrl").value.trim();
+  var projectId = document.getElementById("cfgProjectId").value.trim();
+  var playerUrl = document.getElementById("cfgPlayerUrl").value.trim();
+
+  if (!apiKey || !authDomain || !dbUrl || !projectId || !playerUrl) {
+    document.getElementById("cfgError").style.display = "block";
+    return;
+  }
+
+  config = { apiKey: apiKey, authDomain: authDomain, databaseURL: dbUrl, projectId: projectId };
+
+  try {
+    if (!firebase.apps.length) {
+      firebase.initializeApp(config);
+    }
+    db = firebase.database();
+  } catch (e) {
+    document.getElementById("cfgError").textContent = "Firebase error: " + e.message;
+    document.getElementById("cfgError").style.display = "block";
+    return;
+  }
+
+  // Save to memory for refresh
+  try {
+    var saved = JSON.stringify({ apiKey:apiKey, authDomain:authDomain, databaseURL:dbUrl, projectId:projectId, playerUrl:playerUrl });
+    window.name = saved; // survives refresh without localStorage
+  } catch(e) {}
+
+  document.getElementById("configOverlay").classList.add("hidden");
+  document.getElementById("app").classList.remove("hidden");
+
+  // QR Code
+  var qrUrl = "https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=" + encodeURIComponent(playerUrl);
+  document.getElementById("qrImage").src = qrUrl;
+  document.getElementById("playerUrlDisplay").textContent = playerUrl;
+
+  // Listen for scores
+  listenForScores();
+}
+
+function showConfig() {
+  document.getElementById("configOverlay").classList.remove("hidden");
+  document.getElementById("cfgError").style.display = "none";
+}
+
+function listenForScores() {
+  if (!db) return;
+  var ref = db.ref("jeopardy/scores");
+  ref.on("value", function(snapshot) {
+    var data = snapshot.val();
+    renderLeaderboard(data);
+  });
+}
+
+function renderLeaderboard(data) {
+  var lb = document.getElementById("leaderboard");
+  var empty = document.getElementById("emptyState");
+  var status = document.getElementById("lbStatus");
+  var playerNum = document.getElementById("playerNum");
+
+  if (!data) {
+    lb.innerHTML = "";
+    lb.appendChild(empty);
+    empty.style.display = "flex";
+    playerNum.textContent = "0";
+    status.textContent = "Waiting for players...";
+    return;
+  }
+
+  // Convert to array and sort
+  var players = [];
+  Object.keys(data).forEach(function(key) {
+    var p = data[key];
+    p._key = key;
+    players.push(p);
+  });
+
+  // Sort: highest score first, then fewest attempts, then fastest time
+  players.sort(function(a, b) {
+    if (b.bestScore !== a.bestScore) return b.bestScore - a.bestScore;
+    if (a.attempts !== b.attempts) return a.attempts - b.attempts;
+    return (a.bestTime || 9999) - (b.bestTime || 9999);
+  });
+
+  playerNum.textContent = players.length;
+  var perfectCount = players.filter(function(p) { return p.bestScore === 10; }).length;
+  status.textContent = players.length + " player" + (players.length !== 1 ? "s" : "") +
+    (perfectCount > 0 ? " · " + perfectCount + " perfect!" : "");
+
+  lb.innerHTML = "";
+  players.forEach(function(p, i) {
+    var row = document.createElement("div");
+    row.className = "lb-row";
+
+    var rank = document.createElement("div");
+    rank.className = "lb-rank";
+    rank.textContent = i === 0 ? "👑" : (i + 1);
+
+    var name = document.createElement("div");
+    name.className = "lb-name";
+    name.textContent = p.name || "Anonymous";
+
+    var sc = document.createElement("div");
+    sc.className = "lb-score";
+    sc.innerHTML = p.bestScore + "/10" + (p.bestScore === 10 ? '<span class="lb-perfect">⭐</span>' : "");
+
+    var meta = document.createElement("div");
+    meta.className = "lb-meta";
+    var parts = [];
+    if (p.attempts) parts.push(p.attempts + " attempt" + (p.attempts !== 1 ? "s" : ""));
+    if (p.bestTime) parts.push(formatTime(p.bestTime));
+    meta.textContent = parts.join(" · ");
+
+    row.appendChild(rank);
+    row.appendChild(name);
+    row.appendChild(sc);
+    row.appendChild(meta);
+    lb.appendChild(row);
+  });
+}
+
+function formatTime(seconds) {
+  var m = Math.floor(seconds / 60);
+  var s = Math.floor(seconds % 60);
+  return (m > 0 ? m + "m " : "") + s + "s";
+}
+
+function resetScores() {
+  if (!db) return;
+  if (confirm("Reset all scores? This cannot be undone.")) {
+    db.ref("jeopardy/scores").remove();
+  }
+}
+
+// Auto-restore config from window.name
+try {
+  if (window.name) {
+    var saved = JSON.parse(window.name);
+    if (saved.apiKey) {
+      document.getElementById("cfgApiKey").value = saved.apiKey;
+      document.getElementById("cfgAuthDomain").value = saved.authDomain;
+      document.getElementById("cfgDbUrl").value = saved.databaseURL;
+      document.getElementById("cfgProjectId").value = saved.projectId;
+      document.getElementById("cfgPlayerUrl").value = saved.playerUrl || "";
+    }
+  }
+} catch(e) {}
+</script>
+</body>
+</html>

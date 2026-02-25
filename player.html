@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Royal Canin Jeopardy — Play!</title>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{font-family:'DIN Pro','Arial','Helvetica Neue',sans-serif;background:#F5F5F5;min-height:100vh;overflow-x:hidden}
+.header{background:#EC0002;color:#fff;padding:16px 20px;text-align:center}
+.header .sub{font-size:10px;letter-spacing:3px;text-transform:uppercase;opacity:.85}
+.header h1{font-size:20px;font-weight:700;margin-top:2px}
+
+/* ===== NAME ENTRY ===== */
+.name-screen{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:calc(100vh - 70px);padding:32px 24px;gap:24px}
+.name-screen .icon{font-size:60px}
+.name-screen h2{font-size:24px;color:#333;text-align:center}
+.name-screen p{font-size:15px;color:#888;text-align:center;max-width:300px}
+.name-input{width:100%;max-width:320px;padding:14px 18px;border:2px solid #ddd;border-radius:12px;font-size:18px;font-family:inherit;text-align:center;outline:none;transition:border-color .2s}
+.name-input:focus{border-color:#EC0002}
+.name-btn{background:#EC0002;color:#fff;border:none;border-radius:12px;padding:16px 48px;font-size:18px;font-weight:700;cursor:pointer;font-family:inherit;box-shadow:0 4px 14px rgba(236,0,2,.3);width:100%;max-width:320px}
+.name-btn:disabled{background:#ccc;box-shadow:none}
+
+/* ===== GAME ===== */
+.game{padding:12px 16px 100px;display:none}
+.timer-bar{display:flex;align-items:center;justify-content:space-between;padding:8px 4px;margin-bottom:10px;font-size:14px;color:#666}
+.timer-bar .time{font-weight:700;color:#EC0002;font-size:16px}
+.score-badge{background:#EC0002;color:#fff;padding:4px 12px;border-radius:20px;font-weight:700;font-size:13px}
+
+/* Answer bank */
+.bank{background:#fff;border-radius:12px;padding:12px 14px;margin-bottom:14px;border:2px dashed #ddd;min-height:60px}
+.bank-label{font-size:10px;text-transform:uppercase;letter-spacing:2px;color:#999;margin-bottom:8px;font-weight:600}
+.bank-cards{display:flex;flex-wrap:wrap;gap:8px;min-height:36px}
+.card{background:#EC0002;color:#fff;padding:8px 14px;border-radius:8px;font-weight:700;font-size:14px;cursor:grab;user-select:none;box-shadow:0 2px 6px rgba(236,0,2,.25);min-width:50px;text-align:center;touch-action:none;transition:transform .15s,opacity .15s}
+.card.selected{transform:scale(1.08);box-shadow:0 4px 16px rgba(236,0,2,.4);z-index:100}
+.card.ghost{opacity:.3}
+.bank-empty{color:#bbb;font-size:12px;font-style:italic;padding:4px 0}
+
+/* Questions */
+.questions{display:flex;flex-direction:column;gap:8px}
+.q-row{display:flex;align-items:center;gap:10px;background:#fff;border:2px solid #E0E0E0;border-radius:10px;padding:10px 12px;transition:all .2s}
+.q-row.highlight{border-color:#EC0002;background:#FFF5F5}
+.q-row.correct{border-color:#1B7A2B;background:#F0FFF4}
+.q-row.incorrect{border-color:#D32F2F;background:#FFF5F5}
+.q-num{width:28px;height:28px;border-radius:50%;background:#EC0002;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;flex-shrink:0}
+.q-num.correct{background:#1B7A2B}
+.q-num.incorrect{background:#D32F2F}
+.q-text{flex:1;font-size:13px;color:#333;line-height:1.4}
+.drop-zone{min-width:80px;min-height:36px;border-radius:8px;border:2px dashed #ccc;background:#FAFAFA;display:flex;align-items:center;justify-content:center;color:#bbb;font-weight:400;font-size:11px;flex-shrink:0;padding:4px 10px;user-select:none;transition:all .2s;touch-action:none}
+.drop-zone.filled{border:none;background:#EC0002;color:#fff;font-weight:700;font-size:13px;box-shadow:0 2px 6px rgba(0,0,0,.12)}
+.drop-zone.filled.correct{background:#1B7A2B}
+.drop-zone.filled.incorrect{background:#D32F2F}
+.drop-zone.target{border-color:#EC0002;background:#FFF0F0;border-style:solid}
+
+/* Bottom action bar */
+.action-bar{position:fixed;bottom:0;left:0;right:0;background:#fff;padding:12px 16px;box-shadow:0 -4px 20px rgba(0,0,0,.1);display:flex;gap:10px;z-index:50}
+.action-bar button{flex:1;padding:14px;border-radius:10px;font-size:16px;font-weight:700;cursor:pointer;font-family:inherit;border:none}
+.btn-check{background:#EC0002;color:#fff;box-shadow:0 4px 14px rgba(236,0,2,.3)}
+.btn-check:disabled{background:#ccc;box-shadow:none}
+.btn-retry{background:#EC0002;color:#fff;box-shadow:0 4px 14px rgba(236,0,2,.3)}
+.btn-reset{background:#f5f5f5;color:#666;border:2px solid #ddd!important}
+
+/* Results overlay */
+.results-overlay{position:fixed;inset:0;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;z-index:9999;display:none}
+.results-overlay.visible{display:flex}
+.results-box{background:#fff;border-radius:20px;padding:36px 28px;text-align:center;max-width:340px;width:90%;animation:popIn .4s ease}
+@keyframes popIn{from{transform:scale(.8);opacity:0}to{transform:scale(1);opacity:1}}
+.results-box .emoji{font-size:64px;margin-bottom:12px}
+.results-box h2{font-size:28px;color:#333;margin-bottom:4px}
+.results-box .score-big{font-size:52px;font-weight:700;color:#EC0002;margin:8px 0}
+.results-box .score-big.perfect{color:#1B7A2B}
+.results-box .meta{font-size:14px;color:#888;margin-bottom:20px}
+.results-box button{background:#EC0002;color:#fff;border:none;border-radius:12px;padding:14px 32px;font-size:16px;font-weight:700;cursor:pointer;font-family:inherit;width:100%;margin-top:8px}
+.results-box button.secondary{background:#f5f5f5;color:#666;margin-top:8px}
+
+.hidden{display:none}
+.confetti-container{position:fixed;inset:0;pointer-events:none;z-index:99999;overflow:hidden}
+.confetti{position:absolute;top:-20px;border-radius:2px;animation:confettiFall ease-in forwards}
+@keyframes confettiFall{0%{transform:translateY(0) rotate(0deg);opacity:1}100%{transform:translateY(105vh) rotate(720deg);opacity:0}}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="sub">Royal Canin®</div>
+  <h1>Global Jeopardy Match-Up</h1>
+</div>
+
+<!-- NAME ENTRY -->
+<div class="name-screen" id="nameScreen">
+  <div class="icon">🎯</div>
+  <h2>Welcome!</h2>
+  <p>Enter your name to join the game</p>
+  <input type="text" class="name-input" id="nameInput" placeholder="Your name" maxlength="30" autocomplete="off">
+  <button class="name-btn" id="nameBtn" onclick="joinGame()" disabled>Let's Go!</button>
+</div>
+
+<!-- GAME -->
+<div class="game" id="gameScreen">
+  <div class="timer-bar">
+    <span>⏱ <span class="time" id="timerDisplay">0:00</span></span>
+    <span class="score-badge" id="attemptBadge">Attempt 1</span>
+  </div>
+
+  <div class="bank" id="bank">
+    <div class="bank-label" id="bankLabel">Tap an answer, then tap where it goes</div>
+    <div class="bank-cards" id="bankCards"></div>
+  </div>
+
+  <div class="questions" id="questions"></div>
+
+  <div class="action-bar" id="actionBar">
+    <button class="btn-check" id="checkBtn" onclick="checkAnswers()" disabled>Check Answers</button>
+    <button class="btn-reset" onclick="resetGame()">Reset</button>
+  </div>
+</div>
+
+<!-- RESULTS OVERLAY -->
+<div class="results-overlay" id="resultsOverlay">
+  <div class="results-box" id="resultsBox"></div>
+</div>
+
+<div id="confettiContainer" class="confetti-container hidden"></div>
+
+<script>
+// ===== FIREBASE CONFIG =====
+// !! PASTE YOUR FIREBASE CONFIG HERE !!
+var firebaseConfig = {
+  apiKey: "AIzaSyBI7M7T-0-JtkhD5BNRd9gYl-jw8ZKBD4A",
+  authDomain: "c-jeopardy.firebaseapp.com",
+  databaseURL: "https://console.firebase.google.com/project/rc-jeopardy/database/rc-jeopardy-default-rtdb/data/~2F",
+  projectId: "rc-jeopardy"
+};
+
+var db = null;
+try {
+  firebase.initializeApp(firebaseConfig);
+  db = firebase.database();
+} catch(e) {
+  console.warn("Firebase not configured:", e.message);
+}
+
+// ===== GAME DATA =====
+var QUESTIONS = [
+  {id:"A",text:"How many SKUs are in the Royal Canin global assortment?"},
+  {id:"B",text:"In what year was the ROYAL CANIN\u00ae brand registered?"},
+  {id:"C",text:"By early 1974, in how many European countries were Royal Canin products sold?"},
+  {id:"D",text:"How many veterinarians attended Royal Canin's first Scientific Meeting in Montpellier (2001)?"},
+  {id:"E",text:"Roughly how many Royal Canin associates work worldwide today?"},
+  {id:"F",text:"At the worldwide HQ campus, how many cats and dogs live on site?"},
+  {id:"G",text:"In what year did Royal Canin become part of Mars Inc.?"},
+  {id:"H",text:"Approximately how many markets does Royal Canin operate in today?"},
+  {id:"I",text:"How many factories are in Royal Canin's global factory network?"},
+  {id:"J",text:"How many food production operators follow Royal Canin's standard process to ensure consistency and quality?"}
+];
+
+var ANSWERS = [
+  {id:1,display:"1968"},{id:2,display:"8"},{id:3,display:"2002"},
+  {id:4,display:"100+"},{id:5,display:"16"},{id:6,display:"1,800"},
+  {id:7,display:"8,000+"},{id:8,display:"180 cats & 160 dogs"},
+  {id:9,display:"150"},{id:10,display:"626"}
+];
+
+var CORRECT = {A:10,B:1,C:2,D:9,E:7,F:8,G:3,H:4,I:5,J:6};
+
+// ===== STATE =====
+var playerName = "", playerId = "";
+var bankArr = [], placements = {}, results = null, score = null;
+var attempts = 0, bestScore = 0, bestTime = null;
+var timerStart = 0, timerInterval = null;
+var selectedCard = null; // tap-to-place mechanic
+
+function shuffle(a){var b=[].concat(a);for(var i=b.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=b[i];b[i]=b[j];b[j]=t}return b}
+function getAnswer(id){for(var i=0;i<ANSWERS.length;i++){if(ANSWERS[i].id===id)return ANSWERS[i]}return null}
+
+// ===== NAME ENTRY =====
+document.getElementById("nameInput").addEventListener("input", function() {
+  document.getElementById("nameBtn").disabled = !this.value.trim();
+});
+document.getElementById("nameInput").addEventListener("keydown", function(e) {
+  if (e.key === "Enter" && this.value.trim()) joinGame();
+});
+
+function joinGame() {
+  playerName = document.getElementById("nameInput").value.trim();
+  if (!playerName) return;
+  playerId = playerName.toLowerCase().replace(/[^a-z0-9]/g,"_") + "_" + Date.now().toString(36);
+
+  document.getElementById("nameScreen").style.display = "none";
+  document.getElementById("gameScreen").style.display = "block";
+
+  // Register player in Firebase
+  pushScore(0, 0);
+
+  startGame();
+}
+
+// ===== TIMER =====
+function startTimer() {
+  timerStart = Date.now();
+  timerInterval = setInterval(function() {
+    var elapsed = Math.floor((Date.now() - timerStart) / 1000);
+    var m = Math.floor(elapsed / 60);
+    var s = elapsed % 60;
+    document.getElementById("timerDisplay").textContent = m + ":" + (s < 10 ? "0" : "") + s;
+  }, 500);
+}
+function stopTimer() { if(timerInterval) clearInterval(timerInterval); }
+function getElapsed() { return Math.floor((Date.now() - timerStart) / 1000); }
+
+// ===== GAME LOGIC =====
+function startGame() {
+  bankArr = shuffle([].concat(ANSWERS));
+  placements = {};
+  results = null;
+  score = null;
+  attempts = 0;
+  bestScore = 0;
+  bestTime = null;
+  selectedCard = null;
+  startTimer();
+  render();
+}
+
+function resetGame() {
+  stopTimer();
+  startGame();
+}
+
+function selectCard(answer, source) {
+  if (selectedCard && selectedCard.answer.id === answer.id && selectedCard.source === source) {
+    selectedCard = null; // deselect
+  } else {
+    selectedCard = { answer: answer, source: source };
+  }
+  render();
+}
+
+function placeInQuestion(qId) {
+  if (!selectedCard) return;
+  var answer = selectedCard.answer, source = selectedCard.source;
+  var locked = results && results[qId] === true;
+  if (locked) return;
+
+  if (source === "bank") {
+    if (placements[qId] !== undefined) bankArr.push(getAnswer(placements[qId]));
+    placements[qId] = answer.id;
+    bankArr = bankArr.filter(function(b){return b.id !== answer.id});
+  } else {
+    var oldQ = source;
+    if (placements[qId] !== undefined) { placements[oldQ] = placements[qId]; } else { delete placements[oldQ]; }
+    placements[qId] = answer.id;
+  }
+  selectedCard = null;
+  render();
+}
+
+function removeFromQuestion(qId) {
+  if (results && results[qId] === true) return;
+  if (selectedCard) {
+    // Place selected card here instead
+    placeInQuestion(qId);
+    return;
+  }
+  // Tap filled slot to select it for moving
+  var placedId = placements[qId];
+  if (placedId !== undefined) {
+    selectCard(getAnswer(placedId), qId);
+    render();
+  }
+}
+
+function returnToBank(qId) {
+  if (results && results[qId] === true) return;
+  var placedId = placements[qId];
+  if (placedId !== undefined) {
+    bankArr.push(getAnswer(placedId));
+    delete placements[qId];
+    selectedCard = null;
+    render();
+  }
+}
+
+function checkAnswers() {
+  results = {};
+  var c = 0;
+  QUESTIONS.forEach(function(q) {
+    if (placements[q.id] !== undefined) {
+      var ok = placements[q.id] === CORRECT[q.id];
+      results[q.id] = ok;
+      if (ok) c++;
+    }
+  });
+  score = c;
+  attempts++;
+  selectedCard = null;
+
+  var elapsed = getElapsed();
+  if (c > bestScore) { bestScore = c; bestTime = elapsed; }
+  if (c === 10 && (bestTime === null || elapsed < bestTime)) bestTime = elapsed;
+
+  pushScore(bestScore, attempts, bestTime);
+
+  render();
+  showResults(c, elapsed);
+}
+
+function retry() {
+  var ids = [];
+  Object.keys(results).forEach(function(qId) {
+    if (!results[qId]) { ids.push(placements[qId]); delete placements[qId]; }
+  });
+  bankArr = shuffle(bankArr.concat(ids.map(function(id){return getAnswer(id)}).filter(Boolean)));
+  results = null; score = null; selectedCard = null;
+  document.getElementById("resultsOverlay").classList.remove("visible");
+  document.getElementById("confettiContainer").classList.add("hidden");
+  document.getElementById("confettiContainer").innerHTML = "";
+  render();
+}
+
+// ===== FIREBASE =====
+function pushScore(sc, att, time) {
+  if (!db) return;
+  var data = { name: playerName, bestScore: sc, attempts: att };
+  if (time !== undefined && time !== null) data.bestTime = time;
+  try { db.ref("jeopardy/scores/" + playerId).set(data); } catch(e) {}
+}
+
+// ===== RENDER =====
+function render() {
+  var allPlaced = Object.keys(placements).length === 10;
+  var checked = results !== null;
+  document.getElementById("attemptBadge").textContent = "Attempt " + (attempts + (checked ? 0 : 1));
+
+  // Bank
+  var bc = document.getElementById("bankCards");
+  bc.innerHTML = "";
+  document.getElementById("bankLabel").textContent = bankArr.length > 0
+    ? "Tap an answer, then tap where it goes (" + bankArr.length + " left)"
+    : "All placed! Hit Check Answers";
+
+  bankArr.forEach(function(a) {
+    var el = document.createElement("div");
+    el.className = "card" + (selectedCard && selectedCard.source === "bank" && selectedCard.answer.id === a.id ? " selected" : "");
+    el.textContent = a.display;
+    el.addEventListener("click", function(e) { e.stopPropagation(); selectCard(a, "bank"); });
+    bc.appendChild(el);
+  });
+
+  // Questions
+  var qc = document.getElementById("questions");
+  qc.innerHTML = "";
+  QUESTIONS.forEach(function(q, i) {
+    var placedId = placements[q.id];
+    var placed = placedId !== undefined ? getAnswer(placedId) : null;
+    var isCorrect = results ? results[q.id] : null;
+    var locked = results && isCorrect === true;
+
+    var row = document.createElement("div");
+    row.className = "q-row" + (isCorrect === true ? " correct" : isCorrect === false ? " incorrect" : "");
+
+    // Tap row to place selected card
+    if (!locked) {
+      row.addEventListener("click", function(e) {
+        if (selectedCard && !placed) { placeInQuestion(q.id); }
+      });
+    }
+
+    var num = document.createElement("div");
+    num.className = "q-num" + (isCorrect === true ? " correct" : isCorrect === false ? " incorrect" : "");
+    num.textContent = isCorrect === true ? "\u2713" : isCorrect === false ? "\u2717" : (i + 1);
+    row.appendChild(num);
+
+    var txt = document.createElement("div");
+    txt.className = "q-text";
+    txt.textContent = q.text;
+    row.appendChild(txt);
+
+    var dz = document.createElement("div");
+    dz.className = "drop-zone" +
+      (placed ? " filled" : "") +
+      (isCorrect === true ? " correct" : isCorrect === false ? " incorrect" : "") +
+      (!placed && selectedCard ? " target" : "");
+    dz.textContent = placed ? placed.display : "Tap";
+
+    if (placed && !locked) {
+      dz.addEventListener("click", function(e) {
+        e.stopPropagation();
+        if (selectedCard) {
+          placeInQuestion(q.id);
+        } else {
+          selectCard(getAnswer(placedId), q.id);
+        }
+      });
+      // Long press to return to bank
+      var pressTimer = null;
+      dz.addEventListener("touchstart", function(e) {
+        pressTimer = setTimeout(function() { returnToBank(q.id); }, 500);
+      });
+      dz.addEventListener("touchend", function() { clearTimeout(pressTimer); });
+      dz.addEventListener("touchmove", function() { clearTimeout(pressTimer); });
+    } else if (!placed && selectedCard) {
+      dz.addEventListener("click", function(e) { e.stopPropagation(); placeInQuestion(q.id); });
+    }
+
+    row.appendChild(dz);
+    qc.appendChild(row);
+  });
+
+  // Check button
+  document.getElementById("checkBtn").disabled = !allPlaced || checked;
+  document.getElementById("checkBtn").textContent = checked ? (score === 10 ? "Perfect! \u2B50" : score + "/10 — Tap Retry") : "Check Answers";
+}
+
+function showResults(sc, elapsed) {
+  var overlay = document.getElementById("resultsOverlay");
+  var box = document.getElementById("resultsBox");
+  var isPerfect = sc === 10;
+
+  var html = '<div class="emoji">' + (isPerfect ? "🎉" : sc >= 7 ? "💪" : sc >= 4 ? "🤔" : "😅") + '</div>';
+  html += '<h2>' + (isPerfect ? "Perfect Score!" : sc >= 7 ? "Great Job!" : sc >= 4 ? "Getting There!" : "Keep Trying!") + '</h2>';
+  html += '<div class="score-big' + (isPerfect ? " perfect" : "") + '">' + sc + '/10</div>';
+  html += '<div class="meta">';
+  html += 'Time: ' + formatTime(elapsed) + ' · Attempt ' + attempts;
+  html += '</div>';
+
+  if (isPerfect) {
+    html += '<button onclick="closeResults()">View Results</button>';
+    showConfetti();
+  } else {
+    html += '<button onclick="retry()">Retry (' + (10 - sc) + ' remaining)</button>';
+    html += '<button class="secondary" onclick="closeResults()">Review Answers</button>';
+  }
+
+  box.innerHTML = html;
+  overlay.classList.add("visible");
+}
+
+function closeResults() {
+  document.getElementById("resultsOverlay").classList.remove("visible");
+}
+
+function formatTime(s) {
+  var m = Math.floor(s / 60);
+  var sec = s % 60;
+  return (m > 0 ? m + "m " : "") + sec + "s";
+}
+
+function showConfetti() {
+  var c = document.getElementById("confettiContainer");
+  c.classList.remove("hidden"); c.innerHTML = "";
+  var colors = ["#EC0002","#FFD700","#FFFFFF","#333","#FF6B6B"];
+  for (var i = 0; i < 50; i++) {
+    var p = document.createElement("div"); p.className = "confetti";
+    var sz = 5 + Math.random() * 7;
+    p.style.cssText = "left:"+Math.random()*100+"%;width:"+sz+"px;height:"+sz*.6+"px;background:"+colors[Math.floor(Math.random()*5)]+";animation-duration:"+(2+Math.random()*2)+"s;animation-delay:"+Math.random()*2+"s;";
+    c.appendChild(p);
+  }
+  stopTimer();
+}
+
+// Deselect when tapping empty space
+document.addEventListener("click", function() {
+  if (selectedCard) { selectedCard = null; render(); }
+});
+</script>
+</body>
+</html>
